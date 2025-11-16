@@ -1,17 +1,15 @@
-import { WebSocketServer } from 'ws';
+import { startServer } from './server';
 
-const wss = new WebSocketServer({ port: 3000 });
+console.log('Starting WebSocket Battleship Server...');
+startServer();
 
-wss.on('connection', (ws) => {
-  console.log('Client connected');
-
-  ws.on('message', (message) => {
-    console.log('received: %s', message);
-  });
-
-  ws.on('close', () => {
-    console.log('Client disconnected');
-  });
+// Handle graceful shutdown
+process.on('SIGINT', () => {
+  console.log('Shutting down server...');
+  process.exit(0);
 });
 
-console.log('WebSocket server started on port 3000');
+process.on('SIGTERM', () => {
+  console.log('Shutting down server...');
+  process.exit(0);
+});
