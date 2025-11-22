@@ -55,4 +55,5 @@ export interface ClientConnection {
   ws: WebSocket;
   username: string | null;
   currentGameId: string | null;
+  idPlayer: string | null;
 }

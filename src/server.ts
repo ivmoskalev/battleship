@@ -53,7 +53,7 @@ export const startServer = (): void => {
     addConnection(connectionId, ws);
     logCommand('connection', { connectionId }, 'connected');
 
-    // Placeholder message handlers (will be implemented in Stage 3 and 5)
+    // Message Handlers
     const handleRegistration = (connectionId: string, data: any) => {
       const connection = getConnection(connectionId);
       if (!connection) {
@@ -63,7 +63,6 @@ export const startServer = (): void => {
 
       const { name, password } = data;
 
-      // Validate input
       if (!name || !password) {
         sendError(connection.ws, 'reg', 'Name and password required');
         return;
@@ -72,7 +71,6 @@ export const startServer = (): void => {
       const existingUser = getUser(name);
 
       if (existingUser) {
-        // User exists - validate password
         if (existingUser.password !== password) {
           sendMessage(connection.ws, 'reg', {
             name,
@@ -82,29 +80,25 @@ export const startServer = (): void => {
           });
           return;
         }
-        // Password correct
       } else {
-        // Create new user
         createUser(name, password);
       }
 
-      // Update connection with username
       connection.username = name;
 
-      // Send success response
       sendMessage(connection.ws, 'reg', {
         name,
-        index: name, // Using username as index
+        index: name,
         error: false,
         errorText: '',
       });
 
-      // Broadcast updates
       broadcastUpdateRoom();
       broadcastUpdateWinners();
 
       logCommand('reg', data, `User ${name} logged in`);
     };
+
     const handleCreateRoom = (connectionId: string, data: any) => {
       const connection = getConnection(connectionId);
       if (!connection) {
@@ -117,7 +111,6 @@ export const startServer = (): void => {
         return;
       }
 
-      // Check if user already in a room
       if (connection.currentGameId) {
         sendError(connection.ws, 'create_room', 'Already in a game');
         return;
@@ -130,6 +123,7 @@ export const startServer = (): void => {
 
       logCommand('create_room', data, `Room ${roomId} created`);
     };
+
     const handleAddUserToRoom = (connectionId: string, data: any) => {
       const connection = getConnection(connectionId);
       if (!connection) {
@@ -144,9 +138,9 @@ export const startServer = (): void => {
         return;
       }
 
-      const room = getRoom(indexRoom);
+      // Robustly handle room ID lookup
+      const room = getRoom(String(indexRoom));
 
-      // Validate room exists and has space
       if (!room) {
         sendError(connection.ws, 'add_user_to_room', 'Room not found');
         return;
@@ -157,32 +151,42 @@ export const startServer = (): void => {
         return;
       }
 
-      // Add player to room
-      addPlayerToRoom(indexRoom, connection.username);
-      connection.currentGameId = indexRoom;
+      addPlayerToRoom(String(indexRoom), connection.username);
+      connection.currentGameId = String(indexRoom);
 
-      // Room now has 2 players - send create_game to both
-      const gameId = indexRoom;
+      const gameId = String(indexRoom);
       const [player1, player2] = room.players;
 
+      // Send specific ID to Player 1
       if (player1) {
-        sendToPlayers(gameId, 'create_game', {
-          idGame: gameId,
-          idPlayer: player1.idPlayer, // Send to player1
-        });
+        const conn1 = Array.from(connections.values()).find(
+          (c) => c.username === player1.username,
+        );
+        if (conn1) {
+          sendMessage(conn1.ws, 'create_game', {
+            idGame: gameId,
+            idPlayer: player1.idPlayer,
+          });
+        }
       }
+
+      // Send specific ID to Player 2
       if (player2) {
-        sendToPlayers(gameId, 'create_game', {
-          idGame: gameId,
-          idPlayer: player2.idPlayer, // Send to player2
-        });
+        const conn2 = Array.from(connections.values()).find(
+          (c) => c.username === player2.username,
+        );
+        if (conn2) {
+          sendMessage(conn2.ws, 'create_game', {
+            idGame: gameId,
+            idPlayer: player2.idPlayer,
+          });
+        }
       }
 
-      // Broadcast updated room list (this room should disappear)
-      broadcastUpdateRoom(); // Will be implemented in Stage 3.4
-
+      broadcastUpdateRoom();
       logCommand('add_user_to_room', data, `Player joined room ${indexRoom}`);
     };
+
     const handleAddShips = (connectionId: string, data: any) => {
       const connection = getConnection(connectionId);
       if (!connection) {
@@ -191,34 +195,33 @@ export const startServer = (): void => {
       }
 
       const { gameId, ships, indexPlayer } = data;
+      const safeGameId = String(gameId);
+      const safeIndexPlayer = String(indexPlayer);
 
-      // Validate user is in this game
-      if (connection.currentGameId !== gameId) {
+      if (connection.currentGameId !== safeGameId) {
         sendError(connection.ws, 'add_ships', 'Not in this game');
         return;
       }
 
-      const room = getRoom(gameId);
+      const room = getRoom(safeGameId);
       if (!room) {
         sendError(connection.ws, 'add_ships', 'Game not found');
         return;
       }
 
-      // Validate ships
       const validation = validateShipPlacement(ships);
       if (!validation.valid) {
         sendError(connection.ws, 'add_ships', validation.error!);
         return;
       }
 
-      // Find player in game
-      const player = room.players.find((p) => p.idPlayer === indexPlayer);
+      // Find player using strict string comparison
+      const player = room.players.find((p) => p.idPlayer === safeIndexPlayer);
       if (!player) {
         sendError(connection.ws, 'add_ships', 'Player not found');
         return;
       }
 
-      // Store ships
       player.ships = ships;
       player.board = createEmptyBoard();
       placeShipsOnBoard(player.board, ships);
@@ -227,22 +230,27 @@ export const startServer = (): void => {
       logCommand('add_ships', data, `Ships placed for player ${indexPlayer}`);
 
       // Check if both players have placed ships
+      const [p1, p2] = room.players;
+
+      // Explicitly check that p1 and p2 exist and have ships
       if (
-        room.players.length === 2 &&
-        room.players[0].ships.length > 0 &&
-        room.players[1].ships.length > 0
+        p1 &&
+        p2 &&
+        p1.ships &&
+        p1.ships.length > 0 &&
+        p2.ships &&
+        p2.ships.length > 0
       ) {
         startGame(room);
       }
     };
 
     const startGame = (room: GameRoom): void => {
-      // Randomly select starting player
       const startingPlayerIndex = Math.floor(Math.random() * 2);
       room.currentTurn = room.players[startingPlayerIndex].idPlayer;
       room.state = 'in_progress';
 
-      // Send start_game to each player with their own ships
+      // Send start_game to each player
       room.players.forEach((player) => {
         const connection = Array.from(connections.values()).find(
           (c) => c.username === player.username,
@@ -263,6 +271,7 @@ export const startServer = (): void => {
 
       logCommand('start_game', { gameId: room.gameId }, 'Game started');
     };
+
     const handleAttack = (connectionId: string, data: any) => {
       const connection = getConnection(connectionId);
       if (!connection) {
@@ -271,23 +280,22 @@ export const startServer = (): void => {
       }
 
       const { gameId, x, y, indexPlayer } = data;
+      const safeGameId = String(gameId);
+      const safeIndexPlayer = String(indexPlayer);
 
-      // Validate game
-      const room = getRoom(gameId);
+      const room = getRoom(safeGameId);
       if (!room || room.state !== 'in_progress') {
         sendError(connection.ws, 'attack', 'Invalid game state');
         return;
       }
 
-      // Validate turn
-      if (room.currentTurn !== indexPlayer) {
+      if (room.currentTurn !== safeIndexPlayer) {
         sendError(connection.ws, 'attack', 'Not your turn');
         return;
       }
 
-      // Find attacker and defender
-      const attacker = room.players.find((p) => p.idPlayer === indexPlayer);
-      const defender = room.players.find((p) => p.idPlayer !== indexPlayer);
+      const attacker = room.players.find((p) => p.idPlayer === safeIndexPlayer);
+      const defender = room.players.find((p) => p.idPlayer !== safeIndexPlayer);
 
       if (!attacker || !defender) {
         sendError(connection.ws, 'attack', 'Player not found');
@@ -295,19 +303,16 @@ export const startServer = (): void => {
       }
 
       try {
-        // Process attack
         const result = processAttack(defender.board, x, y);
 
-        // Send attack result to both players
-        sendToPlayers(gameId, 'attack', {
+        sendToPlayers(safeGameId, 'attack', {
           position: { x, y },
-          currentPlayer: indexPlayer,
+          currentPlayer: safeIndexPlayer,
           status: result.status,
         });
 
         logCommand('attack', data, `Attack result: ${result.status}`);
 
-        // Handle killed ship - send misses for surrounding cells
         if (result.status === 'killed') {
           const surroundingCells = getCellsAroundShip(
             defender.board,
@@ -315,30 +320,25 @@ export const startServer = (): void => {
           );
           markCellsAsMiss(defender.board, surroundingCells);
 
-          // Send miss for each surrounding cell
           surroundingCells.forEach((cell) => {
-            sendToPlayers(gameId, 'attack', {
+            sendToPlayers(safeGameId, 'attack', {
               position: { x: cell.x, y: cell.y },
-              currentPlayer: indexPlayer,
+              currentPlayer: safeIndexPlayer,
               status: 'miss',
             });
           });
         }
 
-        // Check win condition
         if (checkWinCondition(defender.board)) {
           handleGameFinish(room, attacker.idPlayer);
           return;
         }
 
-        // Update turn
         if (result.status === 'miss') {
           room.currentTurn = defender.idPlayer;
         }
-        // If shot or killed, attacker keeps the turn
 
-        // Send turn update
-        sendToPlayers(gameId, 'turn', {
+        sendToPlayers(safeGameId, 'turn', {
           currentPlayer: room.currentTurn,
         });
       } catch (error: any) {
@@ -346,6 +346,7 @@ export const startServer = (): void => {
         logCommand('attack', data, `Error: ${error.message}`);
       }
     };
+
     const handleRandomAttack = (connectionId: string, data: any) => {
       const connection = getConnection(connectionId);
       if (!connection) {
@@ -354,33 +355,32 @@ export const startServer = (): void => {
       }
 
       const { gameId, indexPlayer } = data;
+      const safeGameId = String(gameId);
+      const safeIndexPlayer = String(indexPlayer);
 
-      const room = getRoom(gameId);
+      const room = getRoom(safeGameId);
       if (!room || room.state !== 'in_progress') {
         sendError(connection.ws, 'randomAttack', 'Invalid game state');
         return;
       }
 
-      // Find defender
-      const defender = room.players.find((p) => p.idPlayer !== indexPlayer);
+      const defender = room.players.find((p) => p.idPlayer !== safeIndexPlayer);
       if (!defender) {
         sendError(connection.ws, 'randomAttack', 'Opponent not found');
         return;
       }
 
-      // Select random cell
       const target = selectRandomUnattackedCell(defender.board);
       if (!target) {
         sendError(connection.ws, 'randomAttack', 'No available cells');
         return;
       }
 
-      // Process as normal attack
       handleAttack(connectionId, {
-        gameId,
+        gameId: safeGameId,
         x: target.x,
         y: target.y,
-        indexPlayer,
+        indexPlayer: safeIndexPlayer,
       });
     };
 
@@ -394,24 +394,48 @@ export const startServer = (): void => {
         );
         return;
       }
+
+      let parsedData: any;
+
+      if (typeof message.data === 'object' && message.data !== null) {
+        parsedData = message.data;
+      } else if (typeof message.data === 'string') {
+        if (message.data === '') {
+          parsedData = {};
+        } else {
+          try {
+            parsedData = JSON.parse(message.data);
+          } catch (e) {
+            sendMessage(connection.ws, message.type, {
+              error: true,
+              errorText: 'Invalid data format',
+            });
+            logCommand('error', message.data, `Error parsing data: ${e}`);
+            return;
+          }
+        }
+      } else {
+        parsedData = {};
+      }
+
       switch (message.type) {
         case 'reg':
-          handleRegistration(connectionId, message.data);
+          handleRegistration(connectionId, parsedData);
           break;
         case 'create_room':
-          handleCreateRoom(connectionId, message.data);
+          handleCreateRoom(connectionId, parsedData);
           break;
         case 'add_user_to_room':
-          handleAddUserToRoom(connectionId, message.data);
+          handleAddUserToRoom(connectionId, parsedData);
           break;
         case 'add_ships':
-          handleAddShips(connectionId, message.data);
+          handleAddShips(connectionId, parsedData);
           break;
         case 'attack':
-          handleAttack(connectionId, message.data);
+          handleAttack(connectionId, parsedData);
           break;
         case 'randomAttack':
-          handleRandomAttack(connectionId, message.data);
+          handleRandomAttack(connectionId, parsedData);
           break;
         default:
           sendMessage(connection.ws, message.type, {
@@ -422,7 +446,6 @@ export const startServer = (): void => {
       }
     }
 
-    // ... inside startServer function, within wss.on('connection') ...
     ws.on('message', (message: string) => {
       try {
         const parsed = JSON.parse(message);
@@ -437,8 +460,6 @@ export const startServer = (): void => {
         }
 
         logCommand(parsed.type, parsed.data, 'received');
-
-        // Route to appropriate handler
         routeMessage(connectionId, parsed);
       } catch (error: any) {
         sendMessage(ws, 'error', { error: true, errorText: 'Invalid JSON' });
@@ -457,18 +478,15 @@ export const startServer = (): void => {
       );
 
       if (opponent) {
-        // Send finish message to opponent (winner)
         sendToPlayers(room.gameId, 'finish', {
           winPlayer: opponent.idPlayer,
         });
 
-        // Update winner table
         incrementUserWins(opponent.username);
         broadcastUpdateWinners();
         broadcastUpdateRoom();
       }
 
-      // Cleanup
       cleanupRoom(room.gameId);
       logCommand(
         'forfeit',
@@ -480,21 +498,17 @@ export const startServer = (): void => {
     const handleGameFinish = (room: GameRoom, winnerIdPlayer: string): void => {
       room.state = 'finished';
 
-      // Send finish message
       sendToPlayers(room.gameId, 'finish', {
         winPlayer: winnerIdPlayer,
       });
 
-      // Find winner username and update wins
       const winner = room.players.find((p) => p.idPlayer === winnerIdPlayer);
       if (winner) {
         incrementUserWins(winner.username);
       }
 
-      // Broadcast updated winners
       broadcastUpdateWinners();
 
-      // Clean up connections
       room.players.forEach((player) => {
         const connection = Array.from(connections.values()).find(
           (c) => c.username === player.username,
@@ -504,10 +518,7 @@ export const startServer = (): void => {
         }
       });
 
-      // Clean up room
       cleanupRoom(room.gameId);
-
-      // Broadcast updated room list
       broadcastUpdateRoom();
 
       logCommand(
@@ -517,15 +528,12 @@ export const startServer = (): void => {
       );
     };
 
-    // ... inside startServer function, within wss.on('connection') ...
     ws.on('close', () => {
       const connection = getConnection(connectionId);
       if (connection) {
-        // Handle mid-game disconnection
         if (connection.currentGameId) {
           handlePlayerForfeit(connection);
         }
-        // Cleanup
         removeConnection(connectionId);
         logCommand('disconnect', { connectionId }, 'disconnected');
       }
@@ -540,7 +548,6 @@ export const startServer = (): void => {
     });
   });
 
-  // Graceful shutdown
   process.on('SIGINT', () => {
     console.log('Shutting down server...');
     wss.clients.forEach((client) => {

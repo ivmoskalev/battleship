@@ -16,7 +16,7 @@ const winners: Array<{ name: string; wins: number }> = [];
 
 // CRUD operations for connections
 export const addConnection = (id: string, ws: WebSocket): void => {
-  connections.set(id, { ws, username: null, currentGameId: null });
+  connections.set(id, { ws, username: null, currentGameId: null, idPlayer: null });
 };
 
 export const removeConnection = (id: string): void => {
