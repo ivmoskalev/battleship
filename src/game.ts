@@ -2,7 +2,6 @@ import { Ship, ShipPosition, CellState } from './types';
 
 const BOARD_SIZE = 10;
 
-// Helper function to get all cells occupied by a ship
 export const getShipCells = (ship: Ship): ShipPosition[] => {
   const cells: ShipPosition[] = [];
   for (let i = 0; i < ship.length; i++) {
@@ -17,7 +16,6 @@ export const getShipCells = (ship: Ship): ShipPosition[] => {
   return cells;
 };
 
-// Helper function to validate a single ship's placement (within bounds)
 const validateSingleShip = (ship: Ship): boolean => {
   const cells = getShipCells(ship);
   for (const cell of cells) {
@@ -27,20 +25,18 @@ const validateSingleShip = (ship: Ship): boolean => {
       cell.y < 0 ||
       cell.y >= BOARD_SIZE
     ) {
-      return false; // Out of bounds
+      return false;
     }
   }
   return true;
 };
 
-// Helper function to check if two ships are touching (including diagonally)
 const shipsTouch = (ship1: Ship, ship2: Ship): boolean => {
   const cells1 = getShipCells(ship1);
   const cells2 = getShipCells(ship2);
 
   for (const c1 of cells1) {
     for (const c2 of cells2) {
-      // Check 8 surrounding cells
       if (Math.abs(c1.x - c2.x) <= 1 && Math.abs(c1.y - c2.y) <= 1) {
         return true;
       }
@@ -98,7 +94,7 @@ export const validateShipPlacement = (
     }
   }
 
-  // 4. Check ships don't touch (including diagonally)
+  // 4. Check ships don't touch
   for (let i = 0; i < ships.length; i++) {
     for (let j = i + 1; j < ships.length; j++) {
       if (shipsTouch(ships[i], ships[j])) {
@@ -148,11 +144,11 @@ export const isShipKilled = (board: CellState[][], shipId: string): boolean => {
     for (let x = 0; x < BOARD_SIZE; x++) {
       const cell = board[y][x];
       if (cell.shipId === shipId && !cell.isHit) {
-        return false; // Found unhit part of the ship
+        return false;
       }
     }
   }
-  return true; // All parts of the ship are hit
+  return true;
 };
 
 export const processAttack = (
@@ -210,14 +206,13 @@ export const getCellsAroundShip = (
   shipCells.forEach(({ x, y }) => {
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue; // Skip the ship cell itself
+        if (dx === 0 && dy === 0) continue;
 
         const nx = x + dx;
         const ny = y + dy;
 
         // Check bounds
         if (nx >= 0 && nx < BOARD_SIZE && ny >= 0 && ny < BOARD_SIZE) {
-          // Don't include ship cells themselves
           if (board[ny][nx].shipId !== shipId) {
             surroundingCells.add(`${nx},${ny}`);
           }
@@ -249,11 +244,11 @@ export const checkWinCondition = (board: CellState[][]): boolean => {
     for (let x = 0; x < BOARD_SIZE; x++) {
       const cell = board[y][x];
       if (cell.hasShip && !cell.isHit) {
-        return false; // Found unhit ship cell
+        return false;
       }
     }
   }
-  return true; // All ships destroyed
+  return true;
 };
 
 export const selectRandomUnattackedCell = (

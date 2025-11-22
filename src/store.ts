@@ -16,7 +16,12 @@ const winners: Array<{ name: string; wins: number }> = [];
 
 // CRUD operations for connections
 export const addConnection = (id: string, ws: WebSocket): void => {
-  connections.set(id, { ws, username: null, currentGameId: null, idPlayer: null });
+  connections.set(id, {
+    ws,
+    username: null,
+    currentGameId: null,
+    idPlayer: null,
+  });
 };
 
 export const removeConnection = (id: string): void => {
@@ -43,7 +48,7 @@ export const validateUser = (username: string, password: string): boolean => {
 
 // CRUD operations for rooms
 export const createRoom = (username: string): string => {
-  const gameId = Math.random().toString(36).substring(2, 9); // Simple ID generation
+  const gameId = Math.random().toString(36).substring(2, 9);
   const player: PlayerGameState = {
     username,
     idPlayer: generateId(),
@@ -79,13 +84,7 @@ export const getRoom = (roomId: string): GameRoom | undefined => {
 };
 
 // Winners leaderboard operations
-export const updateWinners = (): void => {
-  // This function might need more logic depending on how winners are determined and stored
-  // For now, it's a placeholder.
-};
-
 export const getWinners = (): Array<{ name: string; wins: number }> => {
-  // Convert map to array and sort by wins
   return Array.from(users.values())
     .map((user) => ({ name: user.username, wins: user.wins }))
     .sort((a, b) => b.wins - a.wins);

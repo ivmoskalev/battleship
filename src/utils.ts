@@ -1,12 +1,6 @@
 import { WebSocket } from 'ws';
-import { BaseMessage, GameRoom } from './types';
-import {
-  connections,
-  getConnection,
-  getRoom,
-  getAvailableRooms,
-  getWinners,
-} from './store';
+import { BaseMessage } from './types';
+import { connections, getRoom, getAvailableRooms, getWinners } from './store';
 
 export const generateId = (): string => {
   return Math.random().toString(36).substring(2, 15);
